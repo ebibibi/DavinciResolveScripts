@@ -10,7 +10,7 @@ Only the steps that are the same for every recording are scripted:
 | step | script | notes |
 |---|---|---|
 | probe, 16 kHz audio, 540p proxy | `prepare.sh` | proxy is used for previews; encoded on the GPU host (see below) |
-| Whisper large-v3-turbo with word timestamps | `prepare.sh` | runs on the GPU host (`WHISPER_HOST`, default `spark`) |
+| Whisper large-v3-turbo with word timestamps | `prepare.sh` → `tools/transcribe.sh` | runs on the GPU host (`WHISPER_HOST`, default `spark`); on this machine's CPU (faster-whisper int8) when that host is unreachable or fails, or always with `WHISPER_HOST=local` |
 | name and sign-off normalised in the transcript | `fix_transcript.py` | Whisper prompt describes them; the script fixes remaining variants |
 | silence map, frames every 10 s, 4x4 contact sheets | `prepare.sh` | inputs for the agent |
 | slides of the deck that was presented (optional) | `prepare.sh` with `DECK_SLUG` | uses `npm run capture:video` in presentations-web (`PRESENTATIONS_REPO`); runs alongside Whisper and the proxy (~50 s per slide) |
@@ -42,8 +42,21 @@ agent is told to use it for its previews and final master (`brief.md`). Frames t
 and pipes into ffmpeg stay local.
 
 **When spark is gone:** start jobs with `ENCODE_HOST=local` (e.g. `ENCODE_HOST=local DECK_SLUG=... start.sh latest ...`;
-`start.sh` passes it into the unit). Every encode then uses the CPU, exactly as before. Whisper still needs a GPU
-host (`WHISPER_HOST`).
+`start.sh` passes it into the unit). Every encode then uses the CPU, exactly as before. For Whisper, add
+`WHISPER_HOST=local` (see below).
+### Whisper without the GPU host
+
+`tools/transcribe.sh` (called by `prepare.sh`) runs Whisper on `WHISPER_HOST` (default `spark`). When the host does
+not answer within 5 s, the upload fails, Whisper fails there or the connection drops, it logs
+`FALLBACK to local CPU` (in `run.log`) and transcribes on this machine with faster-whisper (int8, same model,
+word timestamps). The output files are the same (`.json` in openai-whisper's shape, `.srt/.txt/.vtt/.tsv` from
+openai-whisper's writers), so `fix_transcript.py` and the agent need nothing else. Speed on the CPU is roughly real
+time (120 s of speech in 105 s on 16 cores): a 47-min recording takes about 45 min, more when the machine is busy;
+the GPU host does it in ~6 min.
+
+**When spark is gone:** start jobs with `WHISPER_HOST=local` (`start.sh` passes it into the unit). One-time setup of
+the CPU runtime: `python3 -m venv ~/.venvs/faster-whisper && ~/.venvs/faster-whisper/bin/pip install faster-whisper`
+(the model downloads on first use). Without it the CPU run uses openai-whisper, which is about 8x slower.
 
 `start.sh` runs `run.sh` in its own systemd user unit (`video-edit-<job>`) and logs to `<job dir>/run.log`.
 `setsid nohup` is not enough when the caller is a service: the job stays in the service's cgroup, and
