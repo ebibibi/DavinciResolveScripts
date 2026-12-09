@@ -47,4 +47,8 @@ check e_nvdec e_nvdec.mp4 960
 echo "--- encode log"; cat "$ENCODE_LOG"
 grep -q 'FALLBACK.*c_fallback' "$ENCODE_LOG" || { echo "FAIL: unreachable host was not logged as FALLBACK"; fail=1; }
 grep -q 'FALLBACK.*d_dies' "$ENCODE_LOG" || { echo "FAIL: remote failure was not logged as FALLBACK"; fail=1; }
+# A healthy host must really be used: a silent fallback would still produce valid files.
+for f in a_gpu e_nvdec; do
+  grep -q "h264_nvenc.*$f" "$ENCODE_LOG" || { echo "FAIL: $f did not run on the GPU host"; fail=1; }
+done
 exit $fail
