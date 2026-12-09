@@ -3,6 +3,7 @@
 # Usage: prepare.sh <source video> <job dir>
 set -euo pipefail
 PROXY_PID=
+CAPTURE_PID=
 HERE=$(cd "$(dirname "$0")" && pwd)
 
 SOURCE=$(realpath "$1")
@@ -29,12 +30,25 @@ if [[ ! -s input/audio.wav ]]; then
 fi
 
 if [[ ! -s input/proxy.mp4 ]]; then
-  # runs in the background while Whisper works on the GPU host
-  log "render 540p proxy for fast previews"
-  ffmpeg -nostdin -v error -y -i input/source.mkv -vf "scale=-2:540,fps=30" \
-    -c:v libx264 -preset veryfast -crf 26 -c:a aac -b:a 128k input/proxy.mp4.tmp.mp4 \
+  # Runs in the background while Whisper works. NVDEC + NVENC on the GPU host (ENCODE_HOST, default spark);
+  # local libx264 as before when that host is missing, busy or fails (tools/encode.sh logs FALLBACK).
+  # ENCODE_HOST=local = always this machine's CPU.
+  log "render 540p proxy for fast previews (encode host: ${ENCODE_HOST:-spark}, CPU fallback)"
+  "$HERE/tools/encode.sh" --quality proxy --nvdec-vf "scale_cuda=-2:540,fps=30" \
+    -- -i input/source.mkv -vf "scale=-2:540,fps=30" \
+    -c:a aac -b:a 128k input/proxy.mp4.tmp.mp4 \
     && mv input/proxy.mp4.tmp.mp4 input/proxy.mp4 &
   PROXY_PID=$!
+fi
+
+if [[ -n "${DECK_SLUG:-}" && ! -s slides/capture.json ]]; then
+  # The deck the presenter talked through; the editor places it next to the face recording. Capturing it takes
+  # ~50 s per slide (every clip frame is a browser screenshot), so it runs alongside Whisper and the proxy
+  # instead of after them (2026-12-09: 31 slides = 30 min on its own).
+  log "capture deck $DECK_SLUG from ${PRESENTATIONS_REPO:-$HOME/presentations-web} (background)"
+  (cd "${PRESENTATIONS_REPO:-$HOME/presentations-web}" && npm run -s build >/dev/null \
+    && npm run -s capture:video -- "$DECK_SLUG" "$JOB/slides") > work/capture.log 2>&1 &
+  CAPTURE_PID=$!
 fi
 
 if [[ ! -s input/transcript.json ]]; then
@@ -49,7 +63,10 @@ if [[ ! -s input/transcript.json ]]; then
   python3 "$HERE/fix_transcript.py" input/transcript
 fi
 
-if [[ -n "${PROXY_PID:-}" ]]; then log "wait for proxy"; wait "$PROXY_PID"; fi
+if [[ -n "${PROXY_PID:-}" ]]; then
+  log "wait for proxy"
+  wait "$PROXY_PID" || { log "proxy render failed"; exit 1; }
+fi
 
 log "silence map"
 ffmpeg -nostdin -v info -i input/audio.wav -af silencedetect=noise=-35dB:d=0.4 -f null - 2>&1 \
@@ -64,11 +81,9 @@ if [[ -z "$(ls frames)" ]]; then
     -q:v 4 sheets/sheet_%03d.jpg
 fi
 
-if [[ -n "${DECK_SLUG:-}" && ! -s slides/capture.json ]]; then
-  # The deck the presenter talked through; the editor places it next to the face recording.
-  log "capture deck $DECK_SLUG from ${PRESENTATIONS_REPO:-$HOME/presentations-web}"
-  (cd "${PRESENTATIONS_REPO:-$HOME/presentations-web}" && npm run -s build >/dev/null \
-    && npm run -s capture:video -- "$DECK_SLUG" "$JOB/slides") > work/capture.log 2>&1
+if [[ -n "${CAPTURE_PID:-}" ]]; then
+  log "wait for deck capture"
+  wait "$CAPTURE_PID" || { log "deck capture failed – see work/capture.log"; exit 1; }
 fi
 
 python3 - <<PY

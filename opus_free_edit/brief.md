@@ -190,8 +190,26 @@ much of the value in these recordings is what is shown, not only what is said.
   that fixing one decision does not mean starting over.
 - Render previews from the proxy first, **look at frames from your preview** (especially around
   cuts and overlays) and fix what is wrong. Do at least one review pass; two or three is better.
-- Render the final from `input/source.mkv` only once you are satisfied. CPU only (16 cores), so
-  prefer a single ffmpeg pass (`-preset medium` or faster) over many generations.
+- Render the final from `input/source.mkv` only once you are satisfied. Prefer a single pass over many
+  generations.
+- **Encode on the GPU host with `tools/encode.sh`; it falls back to this machine's CPU by itself**
+  (2026-12-09, the presenter: 「sparkがいなくなったときに戻すことも、sparkが応答しなかったらCPUにフォールバックすることも
+  盛り込んでおいて」). This machine has 16 shared cores and no GPU; `spark` (NVIDIA GB10, `h264_nvenc`) encodes a
+  1080p minute in seconds (measured 17 s vs 206 s here for a 60 s 1080p master).
+  `tools/encode.sh --quality preview|final [--gpu] -- <ffmpeg args without -c:v> OUTPUT` uploads the `-i` files,
+  encodes with NVENC, fetches the result and checks it with ffprobe; if spark does not answer, is busy, or fails
+  mid-encode it runs the same command locally with libx264 (`final` = `-preset medium -crf 18`) and logs a
+  `FALLBACK` line to `run.log`. Your job never stops because of spark. Use it for every encode whose inputs are
+  files: transcodes and trims, filter-only previews, slide loops built with ffmpeg filters (`-stream_loop`,
+  `reverse`, `concat`; add `--gpu` because the input is small but the output is minutes long), and the final
+  master from render chunks: encode the chunks cheaply here (e.g. `-preset ultrafast -crf 14`), join them with
+  `-c copy` into one file, then
+  `tools/encode.sh --quality final -- -i work/master.mkv -i work/audio_mix.wav -map 0:v -map 1:a -c:a aac -b:a 192k -movflags +faststart out/final.mp4`.
+  It stays local by itself for pipes (`-i -`), concat lists (the files they name are not uploaded), inputs under
+  20 MB without `--gpu`, and filtergraphs with `subtitles`/`ass`/`drawtext` (spark lacks the fonts used here).
+  Frames you composite in Python and pipe into ffmpeg cannot be sent: keep those encodes local and cheap.
+  If the environment has `ENCODE_HOST=local` (spark retired or under maintenance), it always uses the CPU;
+  nothing else changes for you.
 - Verify `out/final.mp4` with ffprobe (duration, streams) and sample frames before finishing.
 - Do not upload, publish or post anything. The harness uploads `out/final.mp4` as a private video
   after you finish.
