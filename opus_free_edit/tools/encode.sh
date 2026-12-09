@@ -53,6 +53,7 @@ MIN_MB=${ENCODE_MIN_MB:-20}
 TIMEOUT=${ENCODE_TIMEOUT:-7200}
 MIN_FREE_GB=${ENCODE_MIN_FREE_GB:-4}
 SSH_OPTS=(-o ConnectTimeout=5 -o BatchMode=yes -o ServerAliveInterval=10 -o ServerAliveCountMax=3)
+rsh() { ssh -n "${SSH_OPTS[@]}" "$HOST" "$@"; }  # -n: never eat the caller's stdin (e.g. inside a read loop)
 
 case "$QUALITY" in
   # proxy/preview: same look as the existing 540p proxy. final: YouTube master, visually transparent.
@@ -118,7 +119,7 @@ remote=
 cleanup() {
   if [[ -n "$remote" ]]; then
     # The pattern is anchored on ffmpeg/timeout so pkill does not match (and kill) this cleanup shell itself.
-    timeout 20 ssh "${SSH_OPTS[@]}" "$HOST" \
+    timeout 20 rsh \
       "rm -rf $(printf %q "$remote"); pkill -f -- $(printf %q "^(timeout [0-9]+ )?ffmpeg .*$remote/") || true" \
       >/dev/null 2>&1 || true
   fi
@@ -130,14 +131,14 @@ trap 'exit 143' TERM INT HUP
 try_remote() {
   local t0=$SECONDS t1 ext rargs i k f cmd
   local free_gb
-  free_gb=$(timeout 25 ssh "${SSH_OPTS[@]}" "$HOST" \
+  free_gb=$(timeout 25 rsh \
     'ffmpeg -nostdin -v error -f lavfi -i color=s=256x256:d=0.2 -c:v h264_nvenc -f null - >/dev/null 2>&1 &&
      awk "/MemAvailable/ { print int(\$2 / 1048576) }" /proc/meminfo' 2>/dev/null) && [[ "$free_gb" =~ ^[0-9]+$ ]] \
     || { FAIL="$HOST unreachable or NVENC not working"; return 1; }
   # GPU memory is the host's RAM (unified memory); LLMs and ComfyUI there can take most of it.
   (( free_gb >= MIN_FREE_GB )) || { FAIL="$HOST busy (${free_gb} GB RAM free < ${MIN_FREE_GB} GB)"; return 1; }
   # Also sweep what an earlier run could not remove because the connection was gone (older than a day).
-  remote=$(timeout 20 ssh "${SSH_OPTS[@]}" "$HOST" \
+  remote=$(timeout 20 rsh \
     'find /tmp -maxdepth 1 -name "encode-job.*" -mmin +1440 -exec rm -rf {} + 2>/dev/null; mktemp -d /tmp/encode-job.XXXXXX') \
     && [[ -n "$remote" ]] \
     || { FAIL="could not create a temp dir on $HOST"; remote=; return 1; }
@@ -149,18 +150,18 @@ try_remote() {
     scp -q "${SSH_OPTS[@]}" "$f" "$HOST:$remote/in$k.$ext" || { FAIL="upload of $f failed"; return 1; }
   done
   for f in "${SHIP[@]}"; do
-    timeout 20 ssh "${SSH_OPTS[@]}" "$HOST" "mkdir -p $(printf %q "$remote/$(dirname "$f")")" \
+    timeout 20 rsh "mkdir -p $(printf %q "$remote/$(dirname "$f")")" \
       && scp -q "${SSH_OPTS[@]}" "$f" "$HOST:$remote/$f" || { FAIL="upload of $f failed"; return 1; }
   done
   t1=$SECONDS
   ext=${OUTPUT##*.}
   cmd="cd $(printf %q "$remote") && $(remote_encode_cmd "$ext")"
-  if ! ssh "${SSH_OPTS[@]}" "$HOST" "$cmd"; then
+  if ! rsh "$cmd"; then
     [[ -n "$NVDEC_VF" ]] || { FAIL="ffmpeg on $HOST failed or the connection dropped"; return 1; }
     note "$HOST: GPU decoding failed, retrying there with CPU decoding"
     NVDEC_VF=
     cmd="cd $(printf %q "$remote") && $(remote_encode_cmd "$ext")"
-    ssh "${SSH_OPTS[@]}" "$HOST" "$cmd" || { FAIL="ffmpeg on $HOST failed or the connection dropped"; return 1; }
+    rsh "$cmd" || { FAIL="ffmpeg on $HOST failed or the connection dropped"; return 1; }
   fi
   scp -q "${SSH_OPTS[@]}" "$HOST:$remote/out.$ext" "$OUTPUT.encode-tmp.$ext" || { FAIL="download failed"; return 1; }
   valid_output "$OUTPUT.encode-tmp.$ext" || { FAIL="result from $HOST failed ffprobe"; return 1; }
