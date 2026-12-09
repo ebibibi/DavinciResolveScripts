@@ -52,14 +52,11 @@ if [[ -n "${DECK_SLUG:-}" && ! -s slides/capture.json ]]; then
 fi
 
 if [[ ! -s input/transcript.json ]]; then
-  log "whisper on $WHISPER_HOST ($WHISPER_MODEL, word timestamps)"
-  remote=$(ssh "$WHISPER_HOST" 'mktemp -d /tmp/whisper-job.XXXXXX')
-  trap 'ssh "$WHISPER_HOST" "rm -rf $remote" || true' EXIT
-  scp -q input/audio.wav "$WHISPER_HOST:$remote/audio.wav"
-  ssh "$WHISPER_HOST" "~/whisper-env/bin/whisper '$remote/audio.wav' --device cuda --model $WHISPER_MODEL \
-    --language Japanese --word_timestamps True --initial_prompt '$WHISPER_PROMPT' \
-    --output_dir '$remote' --output_format all" > work/whisper.log 2>&1
-  for ext in json srt txt vtt tsv; do scp -q "$WHISPER_HOST:$remote/audio.$ext" "input/transcript.$ext"; done
+  # GPU host first; this machine's CPU when it is unreachable or fails (logged as FALLBACK), or always with
+  # WHISPER_HOST=local. Same outputs and word timestamps either way.
+  log "whisper on $WHISPER_HOST ($WHISPER_MODEL, word timestamps; CPU fallback)"
+  WHISPER_HOST=$WHISPER_HOST WHISPER_MODEL=$WHISPER_MODEL WHISPER_PROMPT=$WHISPER_PROMPT \
+    "$HERE/tools/transcribe.sh" input/audio.wav input/transcript work/whisper.log
   python3 "$HERE/fix_transcript.py" input/transcript
 fi
 
