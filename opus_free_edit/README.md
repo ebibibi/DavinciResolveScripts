@@ -9,11 +9,11 @@ Only the steps that are the same for every recording are scripted:
 
 | step | script | notes |
 |---|---|---|
-| probe, 16 kHz audio, 540p proxy | `prepare.sh` | proxy is used for previews |
+| probe, 16 kHz audio, 540p proxy | `prepare.sh` | proxy is used for previews; encoded on the GPU host (see below) |
 | Whisper large-v3-turbo with word timestamps | `prepare.sh` | runs on the GPU host (`WHISPER_HOST`, default `spark`) |
 | name and sign-off normalised in the transcript | `fix_transcript.py` | Whisper prompt describes them; the script fixes remaining variants |
 | silence map, frames every 10 s, 4x4 contact sheets | `prepare.sh` | inputs for the agent |
-| slides of the deck that was presented (optional) | `prepare.sh` with `DECK_SLUG` | uses `npm run capture:video` in presentations-web (`PRESENTATIONS_REPO`) |
+| slides of the deck that was presented (optional) | `prepare.sh` with `DECK_SLUG` | uses `npm run capture:video` in presentations-web (`PRESENTATIONS_REPO`); runs alongside Whisper and the proxy (~50 s per slide) |
 | the edit | `claude -p` with `brief.md` | model: `EDIT_MODEL` (default `claude-opus-5-5`) |
 | token and cost summary | `usage_report.py` | reads the stream-json log |
 | fallback voice flagged loudly | `tts_guard.py report` / `announce` | reads `"voice"` in `work/**/clips.json`; writes `out/VOICE_WARNING.md`, a banner atop `EDIT_NOTES.md`, and a Discord message with the upload URL |
@@ -28,6 +28,22 @@ Only the steps that are the same for every recording are scripted:
 DECK_SLUG=<deck slug> opus_free_edit/start.sh latest ~/video-jobs/<yyyymmdd-topic>
 # A specific file instead:  opus_free_edit/start.sh /path/to/recording.mkv /path/to/job-dir [--no-upload]
 ```
+
+### Encodes on the GPU host, CPU fallback
+
+`tools/encode.sh` runs one ffmpeg encode with `h264_nvenc` on the GPU host (`ENCODE_HOST`, default `spark`):
+it uploads the `-i` files, encodes, fetches the result, checks it with ffprobe and always removes its temp
+directory there. If the host does not answer within 5 s, has too little free memory (`ENCODE_MIN_FREE_GB`,
+default 4; its GPU shares RAM with ComfyUI and LLMs), NVENC fails or the connection drops mid-encode, it runs the
+same encode locally with the previous libx264 settings and writes a `FALLBACK` line to stderr and
+`ENCODE_LOG` (the job's `run.log`). The job carries on either way. `prepare.sh` uses it for the 540p proxy
+(decoded with NVDEC there too, since decoding the 1080p60 recording is the slow part) and the
+agent is told to use it for its previews and final master (`brief.md`). Frames the agent composites in Python
+and pipes into ffmpeg stay local.
+
+**When spark is gone:** start jobs with `ENCODE_HOST=local` (e.g. `ENCODE_HOST=local DECK_SLUG=... start.sh latest ...`;
+`start.sh` passes it into the unit). Every encode then uses the CPU, exactly as before. Whisper still needs a GPU
+host (`WHISPER_HOST`).
 
 `start.sh` runs `run.sh` in its own systemd user unit (`video-edit-<job>`) and logs to `<job dir>/run.log`.
 `setsid nohup` is not enough when the caller is a service: the job stays in the service's cgroup, and

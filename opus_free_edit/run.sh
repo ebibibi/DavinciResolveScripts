@@ -5,6 +5,7 @@
 #              waits until the upload has finished (no partial files, size stable 2 min, ffprobe reads it).
 # Env: DECK_SLUG (deck he talked through; captured from a clean origin/main worktree unless
 #      PRESENTATIONS_REPO is set), EDIT_MODEL, WINNING_PATTERN, INBOX,
+#      ENCODE_HOST (GPU host for ffmpeg encodes, default spark; ENCODE_HOST=local = CPU only),
 #      NOTIFY_THREAD / DISCORD_THREAD_ID (Discord thread for voice warnings; else the EbiBot channel).
 # Before upload, mvp_logo.py refuses a thumbnail that lost the MVP logo the recording shows.
 # After editing, tts_guard.py flags any えびフライ clip made with a fallback voice loudly.
@@ -74,10 +75,12 @@ cp "$HERE/brief.md" "$JOB/BRIEF.md"
 if [[ -s "$JOB/appendix.md" ]]; then cat "$JOB/appendix.md" >> "$JOB/BRIEF.md"; fi
 cp "$HERE/check_thumbnail.py" "$HERE/ai_thumbnail.py" "$HERE/mvp_logo.py" "$HERE/check_silence.py" "$HERE/check_stereo.py" "$HERE/check_ebifry.py" \
   "$HERE/editing-techniques.md" "$JOB/"
-cp "$HERE/tools/ebifry_clip.py" "$JOB/tools/"
+cp "$HERE/tools/ebifry_clip.py" "$HERE/tools/encode.sh" "$JOB/tools/"
 
 log "agent edit with $MODEL"
 cd "$JOB"
+# tools/encode.sh (NVENC on ENCODE_HOST with CPU fallback) writes each host decision and every FALLBACK here.
+export ENCODE_LOG="$JOB/run.log"
 claude -p "Read BRIEF.md in the current directory and carry it out completely." \
   --model "$MODEL" --output-format stream-json --verbose \
   --permission-mode bypassPermissions > work/agent.jsonl 2> work/agent.stderr || log "agent exited non-zero"
@@ -85,6 +88,8 @@ t2=$(date +%s)
 
 python3 "$HERE/usage_report.py" work/agent.jsonl > out/USAGE.md
 python3 "$HERE/tts_guard.py" report "$JOB" || log "voice report could not run"
+n_fallback=$(grep -c 'FALLBACK to local CPU' run.log 2>/dev/null || true)
+[[ "${n_fallback:-0}" -gt 0 ]] && log "encode: $n_fallback encode(s) fell back to the local CPU (see FALLBACK lines above)"
 [[ -s out/final.mp4 ]] || { log "no out/final.mp4 – stopping before upload"; exit 1; }
 python3 "$HERE/check_stereo.py" out/final.mp4 || { log "audio is on one channel only – stopping before upload"; exit 1; }
 python3 "$HERE/check_ebifry.py" "$JOB" || { log "too few えびフライ cameos – stopping before upload (add cameos and rerun the upload)"; exit 1; }
