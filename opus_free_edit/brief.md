@@ -130,7 +130,11 @@ much of the value in these recordings is what is shown, not only what is said.
     silence survived the cut). Treat any word longer than about 0.8 s as suspect and check the
     audio level there. Before finishing, run `python3 check_silence.py out/final.mp4 --ignore <ranges
     of inserted clips, stingers and the end card>` and cut every silence it reports in the
-    presenter's parts.
+    presenter's parts. Then run `python3 check_caption_gaps.py out/captions.srt --ignore <the same
+    ranges>`: a pause with room noise in it passes check_silence (2026-12-10, 23:12 of the OIDC
+    episode: 5 s of "not talking" kept at -30..-38 dB after normalisation — 「しゃべってないところが
+    使われちゃってます。字幕も変」), but it still leaves a gap between captions. Listen to every gap
+    it reports and cut it unless he is really talking there.
   - **The sign-off is always 「Stay Hungry. Stay Foolish.」** (Steve Jobs, Stanford 2005), followed by
     「胡田でした」. Write it exactly like that in captions and telops however it was transcribed
     (ステイハングリー／ステイフリッシュ／ステイフーリッシュ …). His name is 胡田 (えびすだ), never
