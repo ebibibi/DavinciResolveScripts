@@ -16,6 +16,16 @@ SCOPES = ["https://www.googleapis.com/auth/youtube.force-ssl"]
 CATEGORY_SCIENCE_TECH = "28"
 # Post-upload metadata automation reads this to keep the editor's thumbnail instead of generating one.
 HANDOFF_DIR = Path(os.path.expanduser(os.environ.get("EDIT_HANDOFF_DIR", "~/video-jobs/handoff")))
+# YouTube rejects a title or description containing < or > (HTTP 400 invalidTitle / invalidDescription).
+ANGLE_BRACKETS = str.maketrans({"<": "\uff1c", ">": "\uff1e"})
+
+
+def youtube_safe(field: str, text: str) -> str:
+    """Swap the angle brackets YouTube refuses for full-width ones, and say so in the log."""
+    safe = text.translate(ANGLE_BRACKETS)
+    if safe != text:
+        print(f"{field}: replaced < > with full-width brackets (YouTube rejects them)")
+    return safe
 
 
 def write_handoff(video_id: str, out: Path) -> None:
@@ -46,7 +56,8 @@ def main(job: Path) -> None:
     meta = json.loads((out / "youtube.json").read_text(encoding="utf-8"))
     yt = client()
     body = {
-        "snippet": {"title": meta["title"][:100], "description": meta["description"][:5000],
+        "snippet": {"title": youtube_safe("title", meta["title"])[:100],
+                    "description": youtube_safe("description", meta["description"])[:5000],
                     "tags": meta.get("tags", [])[:30], "categoryId": CATEGORY_SCIENCE_TECH,
                     "defaultLanguage": "ja", "defaultAudioLanguage": "ja"},
         "status": {"privacyStatus": "private", "selfDeclaredMadeForKids": False},
