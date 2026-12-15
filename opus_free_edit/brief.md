@@ -190,6 +190,20 @@ much of the value in these recordings is what is shown, not only what is said.
   - **The presenter must never look frozen or off-gaze while えびフライ talks** (2026-10-30: 「エビフライが
     突っ込んでいる時、私側の映像が変な目線で止まったようになっていて違和感がある」). See
     「えびフライ cameos」 below for what to show instead.
+  - **Check his skin tone on a short piece before any full render** (2026-12-15: the face was too yellow in a finished
+    17-minute video and everything had to be rendered again: 「動画作り出すときに、最初のちょっとのところで色味を見て
+    もらってから動画書き出ししてもらうのがいいかもね」). Do this before the first preview:
+    1. Read `work/skin_tone.txt` (measured for you) and **look at** `work/skin_tone.jpg`: top row as recorded, bottom
+       row graded. No face found, or the picture disagrees with the number: trust your eyes.
+    2. `YELLOW CAST`: grade the presenter in your compositor, after the keyer's spill suppression:
+       `LUT = skin_tone.build_lut()` once before the workers fork, then `skin_tone.apply_lut(LUT, foreground)`.
+       Not a white balance: whites are often neutral already, and shifting the whole picture turns his clothes and the
+       logo blue. No cast: leave the colour alone.
+    3. Render about 10 s from the beginning through your real pipeline at final quality, run
+       `python3 skin_tone.py <that clip>` on it (it must not report a cast) and look at full-size frames: natural
+       skin on face, ears and hands, no pink or grey face, clothes, logo and slides unchanged.
+    Only then render the whole video. Write the measured hue and what you did in EDIT_NOTES.md (「色味の確認」). Do not
+    wait for him to approve the colour.
 - Keep an edit decision list you can re-render from (e.g. `work/edl.json` + a render script) so
   that fixing one decision does not mean starting over.
 - Render previews from the proxy first, **look at frames from your preview** (especially around

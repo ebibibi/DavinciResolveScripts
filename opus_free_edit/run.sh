@@ -73,9 +73,14 @@ ln -sfn "$HERE/reference" "$JOB/reference"
 [[ -f "$WINNING_PATTERN" ]] && cp "$WINNING_PATTERN" "$JOB/context/youtube-winning-pattern.md"
 cp "$HERE/brief.md" "$JOB/BRIEF.md"
 if [[ -s "$JOB/appendix.md" ]]; then cat "$JOB/appendix.md" >> "$JOB/BRIEF.md"; fi
-cp "$HERE/check_thumbnail.py" "$HERE/ai_thumbnail.py" "$HERE/mvp_logo.py" "$HERE/check_silence.py" "$HERE/check_caption_gaps.py" "$HERE/check_stereo.py" "$HERE/check_ebifry.py" \
+cp "$HERE/check_thumbnail.py" "$HERE/ai_thumbnail.py" "$HERE/mvp_logo.py" "$HERE/check_silence.py" "$HERE/check_caption_gaps.py" "$HERE/check_stereo.py" "$HERE/check_ebifry.py" "$HERE/skin_tone.py" \
   "$HERE/editing-techniques.md" "$JOB/"
 cp "$HERE/tools/ebifry_clip.py" "$HERE/tools/encode.sh" "$JOB/tools/"
+
+# Colour before editing: exit 1 = yellow cast, 2 = no face or unreadable. Never stops the job; the agent reads the result.
+log "skin tone of the recording"
+python3 "$HERE/skin_tone.py" "$JOB/input/proxy.mp4" --sheet "$JOB/work/skin_tone.jpg" 2>"$JOB/work/skin_tone.err" \
+  | tee "$JOB/work/skin_tone.txt" || true
 
 log "agent edit with $MODEL"
 cd "$JOB"

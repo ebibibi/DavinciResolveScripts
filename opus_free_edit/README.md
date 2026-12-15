@@ -14,6 +14,7 @@ Only the steps that are the same for every recording are scripted:
 | name and sign-off normalised in the transcript | `fix_transcript.py` | Whisper prompt describes them; the script fixes remaining variants |
 | silence map, frames every 10 s, 4x4 contact sheets | `prepare.sh` | inputs for the agent |
 | slides of the deck that was presented (optional) | `prepare.sh` with `DECK_SLUG` | uses `npm run capture:video` in presentations-web (`PRESENTATIONS_REPO`); runs alongside Whisper and the proxy (~50 s per slide) |
+| skin tone of the recording measured before the edit | `skin_tone.py` | exit 1 = yellow cast; the agent grades the presenter with its LUT and checks a ~10 s piece before the full render |
 | the edit | `claude -p` with `brief.md` | model: `EDIT_MODEL` (default `claude-opus-5-5`) |
 | token and cost summary | `usage_report.py` | reads the stream-json log |
 | fallback voice flagged loudly | `tts_guard.py report` / `announce` | reads `"voice"` in `work/**/clips.json`; writes `out/VOICE_WARNING.md`, a banner atop `EDIT_NOTES.md`, and a Discord message with the upload URL |
