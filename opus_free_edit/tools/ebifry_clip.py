@@ -46,8 +46,11 @@ def _irodori(text: str, raw: Path) -> None:
 
 
 def _encode(raw: Path, out: Path, filters: list[str]) -> None:
+    # An existing <id>.wav is reused, so a half-written one must never carry that name.
+    part = out.with_suffix(".part.wav")
     subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-y", "-i", str(raw), *filters,
-                    "-ar", "48000", "-ac", "1", str(out)], check=True)
+                    "-ar", "48000", "-ac", "1", str(part)], check=True)
+    part.replace(out)
     raw.unlink()
 
 
@@ -58,20 +61,20 @@ def synth(text: str, out: Path) -> str:
     if out.exists():
         return label.read_text().strip() if label.exists() else "unknown"
     raw = out.with_suffix(".raw.wav")
-    voice = GEMINI_VOICE
+    voice, filters = GEMINI_VOICE, ["-af", post_filter(1.07)]
     if _gemini_down is None:
         try:
             _gemini(text, raw)
-            _encode(raw, out, ["-af", post_filter(1.07)])
         except GEMINI_DOWN as e:
             _gemini_down = str(e)
             print(f"!!! Gemini TTS が使えません。えびフライの声を {FALLBACK_VOICE} に切り替えます"
                   f"（いつもと違う声になります）: {e}", file=sys.stderr, flush=True)
     if _gemini_down is not None:
-        voice = FALLBACK_VOICE
+        voice, filters = FALLBACK_VOICE, []
         _irodori(text, raw)
-        _encode(raw, out, [])
+    # Label first: a clip without its label counts as "unknown", and tts_guard.py does not warn about those.
     label.write_text(voice + "\n")
+    _encode(raw, out, filters)
     return voice
 
 

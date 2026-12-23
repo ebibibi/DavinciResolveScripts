@@ -6,9 +6,12 @@ import subprocess
 import time
 from pathlib import Path
 
+import pytest
+
 REPO = Path(__file__).resolve().parent.parent
 RUN = REPO / "opus_free_edit" / "run.sh"
 START = REPO / "opus_free_edit" / "start.sh"
+START_SHORTS = REPO / "opus_free_edit" / "start_shorts.sh"
 
 
 def _wait_for_status(status: Path, expected: str, timeout: float) -> str:
@@ -66,3 +69,22 @@ def test_start_reports_failed_when_the_unit_cannot_start(tmp_path):
     result = subprocess.run(["bash", str(START), "latest", str(job)], env=env, capture_output=True)
     assert result.returncode != 0
     assert (job / "STATUS").read_text().strip() == "failed"
+
+
+# Settings the shared preprocessing (prepare.sh, tools/*.sh) reads: both launchers have to hand them to the unit.
+SHARED_SETTINGS = ("WHISPER_HOST", "WHISPER_MODEL", "WHISPER_LOCAL_MODEL",
+                   "ENCODE_HOST", "ENCODE_MIN_MB", "ENCODE_TIMEOUT", "ENCODE_MIN_FREE_GB")
+
+
+@pytest.mark.parametrize("launcher", [START, START_SHORTS])
+def test_launchers_pass_host_settings_and_survive_a_killed_child(tmp_path, launcher):
+    bin_dir, args_file = _fake_systemd_run(tmp_path)
+    source = tmp_path / "video.mp4"
+    source.touch()
+    env = {**os.environ, "PATH": f"{bin_dir}:{os.environ['PATH']}", **{name: "local" for name in SHARED_SETTINGS}}
+    subprocess.run(["bash", str(launcher), str(source), str(tmp_path / "job")], env=env, check=True,
+                   capture_output=True)
+    args = args_file.read_text().splitlines()
+    assert [n for n in SHARED_SETTINGS if f"--setenv={n}=local" not in args] == []
+    assert "OOMPolicy=continue" in args
+    assert "MemoryHigh=24G" in args

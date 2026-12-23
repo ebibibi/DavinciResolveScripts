@@ -14,12 +14,16 @@ export DBUS_SESSION_BUS_ADDRESS=${DBUS_SESSION_BUS_ADDRESS:-unix:path=$XDG_RUNTI
 
 UNIT=video-shorts-$(basename "$JOB" | tr -c 'A-Za-z0-9_.\n-' '-')
 ENV_ARGS=(--setenv=PATH="$PATH" --setenv=HOME="$HOME")
-for name in EDIT_MODEL VIDEO_JOBS WHISPER_HOST NOTIFY_THREAD DISCORD_THREAD_ID EBI_EXPLAINER_REPO; do
+for name in EDIT_MODEL VIDEO_JOBS NOTIFY_THREAD DISCORD_THREAD_ID EBI_EXPLAINER_REPO \
+    WHISPER_HOST WHISPER_MODEL WHISPER_LOCAL_MODEL \
+    ENCODE_HOST ENCODE_MIN_MB ENCODE_TIMEOUT ENCODE_MIN_FREE_GB; do
   if [[ -n "${!name:-}" ]]; then ENV_ARGS+=(--setenv="$name=${!name}"); fi
 done
 
 echo starting > "$JOB/STATUS"
+# Same limits as start.sh: one OOM-killed child must not take the whole unit down.
 if ! systemd-run --user --unit="$UNIT" --collect --working-directory="$JOB" "${ENV_ARGS[@]}" \
+    -p OOMPolicy=continue -p MemoryHigh=24G \
     -p "StandardOutput=append:$JOB/run.log" -p "StandardError=append:$JOB/run.log" \
     "$HERE/run_shorts.sh" "$SOURCE" "$JOB" "$@"; then
   echo failed > "$JOB/STATUS"
