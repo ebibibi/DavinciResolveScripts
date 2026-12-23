@@ -181,3 +181,33 @@ def test_clip_does_not_hide_other_gemini_errors(clip, tmp_path):
     clip._gemini = gemini
     with pytest.raises(clip.errors.PipelineError):
         clip.synth("やあ", tmp_path / "g.wav")
+
+
+def test_interrupted_clip_is_made_again(clip, tmp_path, monkeypatch):
+    """A half-written wav must not be reused as a finished clip by the next run."""
+    clip = importlib.reload(clip)  # the real _encode
+
+    def killed(cmd, **kwargs):
+        Path(cmd[-1]).write_bytes(b"partial")
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(clip.subprocess, "run", killed)
+    clip._gemini = lambda text, raw: raw.write_bytes(b"raw")
+    with pytest.raises(KeyboardInterrupt):
+        clip.synth("やあ", tmp_path / "g.wav")
+    assert not (tmp_path / "g.wav").exists()
+
+
+def test_voice_label_exists_as_soon_as_the_clip_does(clip, tmp_path):
+    """Stopped right after the encode, a fallback clip must still be reported as a fallback."""
+    def gemini(text, raw):
+        raise clip.errors.CreditsDepleted("402")
+
+    def killed_after_encode(raw, out, filters):
+        out.write_bytes(b"wav")
+        raise KeyboardInterrupt
+
+    clip._gemini, clip._irodori, clip._encode = gemini, lambda text, raw: None, killed_after_encode
+    with pytest.raises(KeyboardInterrupt):
+        clip.synth("やあ", tmp_path / "g.wav")
+    assert clip.synth("やあ", tmp_path / "g.wav") == "irodori"

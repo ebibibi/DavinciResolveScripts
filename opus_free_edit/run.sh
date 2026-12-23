@@ -63,7 +63,7 @@ if [[ -n "${DECK_SLUG:-}" && -z "${PRESENTATIONS_REPO:-}" ]]; then
 fi
 
 t0=$(date +%s)
-log "check that Gemini TTS (えびフライ's voice) works"
+log "prepare the recording"
 "$HERE/prepare.sh" "$SOURCE" "$JOB"
 t1=$(date +%s)
 
