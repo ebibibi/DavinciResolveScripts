@@ -78,7 +78,8 @@ much of the value in these recordings is what is shown, not only what is said.
    script, a manual edit, a picked older version), run `python3 mvp_logo.py check out/thumbnail.png` – it compares
    with `work/thumbnail_frame.png`, `work/thumbnail_ai_frame.png`, `work/thumbnail_source.png` and frames of the
    recording – and `python3 mvp_logo.py paste out/thumbnail.png --source work/thumbnail_frame.png` when it is missing.
-   The harness runs the same check before upload and refuses a thumbnail that lost the logo. Compare the pasted logo
+   The harness runs the same check before upload and refuses a thumbnail that lost the logo. The check does not see a
+   pasted rectangle: enlarge the logo 4x and make sure no lighter patch of fabric shows around it (2026-12-30). Compare the pasted logo
    with the frame at full size (text, diamond, colours) before you finish, and note it in `out/EDIT_NOTES.md`.
    For the real-frame fallback, save that frame as
    `work/thumbnail_source.png` and run `python3 check_thumbnail.py out/thumbnail.png --source
@@ -123,7 +124,11 @@ much of the value in these recordings is what is shown, not only what is said.
     max"): about 17 full-width characters per line, lines balanced, broken only at phrase boundaries
     (use a morphological analyser such as janome — never inside a word or before a particle), and a
     cue that does not fit is split in time into several two-line pages. White with a dark outline.
-    Lift them above any lower-third while it is on screen. Do not burn them over inserted clips that already carry their own captions (e.g. the
+    **Every graphic you draw (recap checklist, cards, tables) must end above the two-line caption band** (about
+    y=835 at 1080p): draw it with all its rows visible and a two-line caption on top, and look at that frame before
+    the full render (2026-12-30: the last row of a six-row recap was unreadable under the captions for 10 s, and the
+    video had to be uploaded again).
+    Lift the captions above any lower-third while it is on screen. Do not burn them over inserted clips that already carry their own captions (e.g. the
     えびフライ part) or over stingers and the end card.
   - **Never trust a word timestamp across a pause.** Whisper sometimes stretches one word over a
     silence (2026-10-04: 「構」 spanned 390.2-396.6 s while the audio sat at -65 dB, so a 6.9 s
