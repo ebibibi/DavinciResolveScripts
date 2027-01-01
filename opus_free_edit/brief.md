@@ -192,6 +192,15 @@ much of the value in these recordings is what is shown, not only what is said.
     deck theme — e.g. a warm charcoal around `#171412` with a very subtle vignette or slow light drift, not
     flat pure black and not a busy pattern. Check the hair edge against the dark ground (green spill shows
     more on dark).
+  - **Nothing from the room may survive the key: look at all four corners and the bottom edge**
+    (2027-01-01: 「私の左下に不要な段ボールがうつっちゃってます」). A cardboard box standing in front of the
+    curtain stayed next to him for the whole video: hole-filling the curtain mask swallowed it, it is not
+    green, and it was big enough to pass the "keep large components" step.
+    - After building the garbage matte, overlay it on an empty plate and cut out every object in front of the
+      curtain with a fixed polygon. Do not trust hole-filling near the frame edges.
+    - Before the full render, view one still per layout (presenter-only, split) with the lower third
+      brightened (e.g. x1.8) and **without captions**, which hide exactly this area.
+    - Check that his arm does not cross the fixed polygon in the pieces you use.
   - **The presenter must never look frozen or off-gaze while えびフライ talks** (2026-10-30: 「エビフライが
     突っ込んでいる時、私側の映像が変な目線で止まったようになっていて違和感がある」). See
     「えびフライ cameos」 below for what to show instead.
